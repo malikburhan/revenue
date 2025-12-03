@@ -1,0 +1,593 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8" />
+    <title>Shajra Nasb (Family Tree) PDF Generator</title>
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+
+    <!-- D3.js -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/d3/7.9.0/d3.min.js"></script>
+    <!-- html2canvas -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js"></script>
+    <!-- jsPDF -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+
+    <style>
+        :root {
+            --bg: #0f172a;
+            --panel: #111827;
+            --accent: #22c55e;
+            --text: #e5e7eb;
+            --muted: #94a3b8;
+            --line: #334155;
+            --male: #38bdf8;
+            --female: #f472b6;
+            --wife: #22c55e;
+        }
+        * { box-sizing: border-box }
+        body {
+            margin: 0;
+            font-family: system-ui, -apple-system, Segoe UI, Roboto, "Noto Sans", "Ubuntu", "Helvetica Neue", Arial, "Apple Color Emoji", "Segoe UI Emoji";
+            background: linear-gradient(120deg, #0b1023, #0f172a 50%, #0b1023);
+            color: var(--text);
+        }
+        header {
+            padding: 16px 20px;
+            border-bottom: 1px solid #1f2937;
+            background: #0b1222aa;
+            backdrop-filter: blur(8px);
+            position: sticky; top: 0; z-index: 3;
+            display: flex; align-items: center; justify-content: space-between;
+        }
+        header h1 { font-size: 18px; margin: 0; letter-spacing: 0.3px }
+        .container {
+            display: grid;
+            grid-template-columns: 340px 1fr;
+            gap: 16px;
+            padding: 16px;
+        }
+        .panel {
+            background: var(--panel);
+            border: 1px solid #1f2937;
+            border-radius: 12px;
+            padding: 14px;
+            box-shadow: 0 10px 30px rgba(0,0,0,.25);
+        }
+        .panel h2 {
+            margin: 0 0 10px 0;
+            font-size: 15px;
+            color: var(--muted);
+            font-weight: 600;
+        }
+        .row { display: flex; gap: 8px; margin-bottom: 8px }
+        label {
+            font-size: 12px;
+            color: var(--muted);
+            display: block;
+            margin-bottom: 6px;
+        }
+        input, select, button, textarea {
+            width: 100%;
+            padding: 10px 12px;
+            background: #0b1222;
+            border: 1px solid #1f2937;
+            color: var(--text);
+            border-radius: 8px;
+            outline: none;
+        }
+        input::placeholder, textarea::placeholder { color: #6b7280 }
+        button {
+            background: #16a34a;
+            border: none;
+            cursor: pointer;
+            font-weight: 600;
+        }
+        button.secondary { background: #1f2937; border: 1px solid #334155 }
+        button.warn { background: #ef4444 }
+        .mini {
+            padding: 8px 10px;
+            font-size: 12px;
+            border-radius: 6px;
+        }
+        .actions {
+            display: flex; gap: 8px; flex-wrap: wrap; margin-top: 8px;
+        }
+        .hint {
+            font-size: 12px; color: var(--muted); margin-top: 8px;
+        }
+        #treeWrapper {
+            position: relative;
+            overflow: auto;
+            max-height: calc(100vh - 160px);
+            border-radius: 12px;
+            border: 1px solid #1f2937;
+            background: #0b1222;
+        }
+        svg {
+            font-family: inherit;
+            background: #0b1222;
+        }
+        .link {
+            fill: none;
+            stroke: var(--line);
+            stroke-width: 1.5px;
+        }
+        .node text {
+            font-size: 12px;
+            fill: var(--text);
+            pointer-events: none;
+            user-select: none;
+            text-anchor: middle;
+            dominant-baseline: middle;
+        }
+        .male rect {
+            fill: #071b2c;
+            stroke: var(--male);
+            stroke-width: 2px;
+            rx: 6; ry: 6;
+        }
+        .female path {
+            fill: #2a0b1b;
+            stroke: var(--female);
+            stroke-width: 2px;
+        }
+        .wife ellipse {
+            fill: #0b1b12;
+            stroke: var(--wife);
+            stroke-width: 2px;
+        }
+        .legend { display: flex; gap: 12px; margin-top: 8px; color: var(--muted); font-size: 12px }
+        .legend .box {
+            width: 16px; height: 12px; border: 2px solid var(--male); border-radius: 3px; background: #071b2c;
+        }
+        .legend .triangle {
+            width: 0; height: 0; border-left: 8px solid transparent; border-right: 8px solid transparent;
+            border-bottom: 14px solid var(--female);
+            transform: translateY(2px);
+        }
+        .legend .leaf {
+            width: 22px; height: 12px; border-radius: 12px / 6px; border: 2px solid var(--wife); background: #0b1b12;
+        }
+        .data-list {
+            margin-top: 10px; border-top: 1px solid #1f2937; padding-top: 10px; max-height: 200px; overflow: auto;
+            font-size: 12px; color: var(--muted)
+        }
+        .data-item { display: flex; justify-content: space-between; gap: 8px; padding: 6px 0; border-bottom: 1px dashed #1f2937 }
+        .tag { font-size: 11px; padding: 2px 6px; border-radius: 999px; border: 1px solid #334155 }
+        .tag.male { color: var(--male); border-color: var(--male) }
+        .tag.female { color: var(--female); border-color: var(--female) }
+        .tag.wife { color: var(--wife); border-color: var(--wife) }
+    </style>
+</head>
+<body>
+<header>
+    <h1>Shajra Nasb (Family Tree) — PDF Generator</h1>
+    <div class="legend">
+        <div style="display:flex;align-items:center;gap:6px">
+            <span class="box"></span><span>Male (Box)</span>
+        </div>
+        <div style="display:flex;align-items:center;gap:6px">
+            <span class="triangle"></span><span>Female (Triangle)</span>
+        </div>
+        <div style="display:flex;align-items:center;gap:6px">
+            <span class="leaf"></span><span>Wife (Leaf)</span>
+        </div>
+    </div>
+</header>
+
+<div class="container">
+    <!-- Input Panel -->
+    <div class="panel">
+        <h2>Add family member</h2>
+
+        <div class="row">
+            <div style="flex:1">
+                <label>Name</label>
+                <input id="name" placeholder="e.g., Ali" />
+            </div>
+        </div>
+
+        <div class="row">
+            <div style="flex:1">
+                <label>Gender</label>
+                <select id="gender">
+                    <option value="male">Male (Mard)</option>
+                    <option value="female">Female (Aurat)</option>
+                </select>
+            </div>
+            <div style="flex:1">
+                <label>Role</label>
+                <select id="role">
+                    <option value="">Person</option>
+                    <option value="wife">Wife (Leaf)</option>
+                </select>
+            </div>
+        </div>
+
+        <div class="row">
+            <div style="flex:1">
+                <label>Parent name (optional)</label>
+                <input id="parent" placeholder="e.g., Father/Mother/Husband name" />
+            </div>
+        </div>
+
+        <div class="actions">
+            <button id="addMember">Add member</button>
+            <button class="secondary" id="renderTree">Render/Update tree</button>
+            <button class="warn" id="clearAll">Clear all</button>
+        </div>
+
+        <div class="hint">
+            Tip: Add root (no parent) first, then children with parent name. Use Role="Wife" for spouse nodes.
+        </div>
+
+        <div class="row" style="margin-top:12px">
+            <div style="flex:1">
+                <label>Import JSON data</label>
+                <textarea id="importJson" rows="4" placeholder='[{"name":"Ali","gender":"male"},{"name":"Fatima","gender":"female","parent":"Ali"},{"name":"Ayesha","role":"wife","parent":"Ali"}]'></textarea>
+            </div>
+        </div>
+        <div class="actions">
+            <button class="secondary" id="importBtn">Import JSON</button>
+            <button class="secondary" id="exportBtn">Export JSON</button>
+            <button class="secondary" id="sampleBtn">Load sample</button>
+        </div>
+
+        <div class="data-list" id="dataList"></div>
+    </div>
+
+    <!-- Tree + Export Panel -->
+    <div class="panel">
+        <h2>Family tree (Top-to-bottom)</h2>
+        <div id="treeWrapper">
+            <svg id="tree" width="1200" height="800" aria-label="Family tree"></svg>
+        </div>
+        <div class="actions">
+            <button id="downloadPdf">Download PDF</button>
+            <button class="secondary mini" id="fitBtn">Fit to view</button>
+            <button class="secondary mini" id="zoomInBtn">Zoom +</button>
+            <button class="secondary mini" id="zoomOutBtn">Zoom −</button>
+        </div>
+        <div class="hint">Use Fit/Zoom to position the tree before exporting PDF.</div>
+    </div>
+</div>
+
+<script>
+    // In-memory dataset
+    let family = [];
+
+    // UI elements
+    const nameEl = document.getElementById('name');
+    const genderEl = document.getElementById('gender');
+    const roleEl = document.getElementById('role');
+    const parentEl = document.getElementById('parent');
+    const dataListEl = document.getElementById('dataList');
+    const svg = d3.select('#tree');
+    const treeWrapper = document.getElementById('treeWrapper');
+
+    // Base content group for zoom/pan
+    function ensureContentGroup() {
+        if (svg.select('g.content').empty()) {
+            svg.append('g').attr('class', 'content');
+        }
+    }
+    ensureContentGroup();
+
+    // Zoom/pan
+    const zoom = d3.zoom()
+        .scaleExtent([0.4, 2.5])
+        .on('zoom', (event) => {
+            svg.select('g.content').attr('transform', event.transform);
+        });
+    svg.call(zoom);
+
+    // Add member
+    document.getElementById('addMember').addEventListener('click', () => {
+        const name = (nameEl.value || '').trim();
+        const gender = (genderEl.value || 'male').trim();
+        const role = (roleEl.value || '').trim();
+        const parent = (parentEl.value || '').trim();
+
+        if (!name) { alert('Please enter a name.'); return; }
+        if (family.some(m => m.name.toLowerCase() === name.toLowerCase())) {
+            alert('This name already exists. Use a unique name or adjust.');
+            return;
+        }
+        const member = { name, gender, parent: parent || undefined };
+        if (role) member.role = role;
+        family.push(member);
+        nameEl.value = ''; parentEl.value = ''; roleEl.value = '';
+        renderList();
+    });
+
+    // Render/update tree
+    document.getElementById('renderTree').addEventListener('click', () => drawTree());
+
+    // Clear all
+    document.getElementById('clearAll').addEventListener('click', () => {
+        if (confirm('Clear all members?')) {
+            family = [];
+            renderList();
+            clearSvg();
+        }
+    });
+
+    // Import JSON
+    document.getElementById('importBtn').addEventListener('click', () => {
+        const txt = document.getElementById('importJson').value.trim();
+        if (!txt) { alert('Paste JSON first.'); return; }
+        try {
+            const arr = JSON.parse(txt);
+            if (!Array.isArray(arr)) throw new Error('Not an array');
+            const cleaned = arr.map(x => ({
+                name: String(x.name || '').trim(),
+                gender: (x.gender === 'female') ? 'female' : 'male',
+                parent: x.parent ? String(x.parent).trim() : undefined,
+                role: x.role ? String(x.role).trim() : undefined
+            })).filter(x => x.name);
+            if (!cleaned.length) throw new Error('No valid items');
+            family = dedupeNames(cleaned);
+            renderList();
+            drawTree();
+        } catch (e) {
+            alert('Invalid JSON: ' + e.message);
+        }
+    });
+
+    // Export JSON
+    document.getElementById('exportBtn').addEventListener('click', () => {
+        const blob = new Blob([JSON.stringify(family, null, 2)], { type: 'application/json' });
+        const a = document.createElement('a');
+        a.href = URL.createObjectURL(blob);
+        a.download = 'family.json';
+        a.click();
+        URL.revokeObjectURL(a.href);
+    });
+
+    // Sample data
+    document.getElementById('sampleBtn').addEventListener('click', () => {
+        family = [
+            { name: 'Karim', gender: 'male' },
+            { name: 'Ayesha', role: 'wife', gender: 'female', parent: 'Karim' },
+            { name: 'Fatima', gender: 'female', parent: 'Karim' },
+            { name: 'Akbar', gender: 'male', parent: 'Karim' },
+            { name: 'Imran', gender: 'male', parent: 'Akbar' },
+            { name: 'Nadia', gender: 'female', parent: 'Imran' },
+            { name: 'Bilal', gender: 'male', parent: 'Imran' },
+            { name: 'Ayesha B', gender: 'female', role: 'wife', parent: 'Bilal' },
+            { name: 'Zain', gender: 'male', parent: 'Bilal' }
+        ];
+        renderList();
+        drawTree();
+    });
+
+    // Fit / Zoom controls
+    document.getElementById('fitBtn').addEventListener('click', fitView);
+    document.getElementById('zoomInBtn').addEventListener('click', () => svg.transition().call(zoom.scaleBy, 1.2));
+    document.getElementById('zoomOutBtn').addEventListener('click', () => svg.transition().call(zoom.scaleBy, 0.8));
+
+    // Download PDF
+    document.getElementById('downloadPdf').addEventListener('click', async () => {
+        fitView();
+        await new Promise(r => setTimeout(r, 300));
+        const canvas = await html2canvas(treeWrapper, { backgroundColor: '#0b1222', scale: 2 });
+        const imgData = canvas.toDataURL('image/png');
+
+        const { jsPDF } = window.jspdf;
+        const pdf = new jsPDF({ orientation: 'landscape', unit: 'pt', format: 'a4' });
+
+        const pageWidth = pdf.internal.pageSize.getWidth();
+        const pageHeight = pdf.internal.pageSize.getHeight();
+
+        const imgWidth = pageWidth - 40;
+        const imgHeight = canvas.height * (imgWidth / canvas.width);
+        const y = (pageHeight - imgHeight) / 2;
+        pdf.addImage(imgData, 'PNG', 20, Math.max(20, y), imgWidth, Math.min(imgHeight, pageHeight - 40));
+        pdf.save('family_tree.pdf');
+    });
+
+    // Helpers
+    function renderList() {
+        dataListEl.innerHTML = '';
+        if (!family.length) {
+            dataListEl.innerHTML = '<div class="hint">No members yet. Add some above.</div>';
+            return;
+        }
+        family.forEach(m => {
+            const div = document.createElement('div');
+            div.className = 'data-item';
+            const tagClass =
+                m.role === 'wife' ? 'tag wife' :
+                    m.gender === 'female' ? 'tag female' : 'tag male';
+            const roleText = m.role === 'wife' ? 'wife' : m.gender;
+            div.innerHTML = `
+          <span><strong>${escapeHtml(m.name)}</strong></span>
+          <span class="${tagClass}">${roleText}</span>
+          <span class="tag">${m.parent ? 'child of: ' + escapeHtml(m.parent) : 'root'}</span>
+          <button class="mini secondary" data-name="${escapeHtml(m.name)}">Delete</button>
+        `;
+            dataListEl.appendChild(div);
+        });
+        Array.from(dataListEl.querySelectorAll('button[data-name]')).forEach(btn => {
+            btn.addEventListener('click', () => {
+                const nm = btn.getAttribute('data-name');
+                family = family.filter(f => f.name !== nm);
+                renderList(); drawTree();
+            });
+        });
+    }
+
+    function clearSvg() {
+        svg.selectAll('*').remove();
+        ensureContentGroup();
+    }
+
+    function dedupeNames(arr) {
+        const seen = new Set();
+        const out = [];
+        for (const x of arr) {
+            const key = x.name.toLowerCase();
+            if (!seen.has(key)) { seen.add(key); out.push(x); }
+        }
+        return out;
+    }
+
+    function escapeHtml(str) {
+        return String(str)
+            .replaceAll('&', '&amp;')
+            .replaceAll('<', '&lt;')
+            .replaceAll('>', '&gt;')
+            .replaceAll('"', '&quot;')
+            .replaceAll("'", '&#039;');
+    }
+
+    // Build tree and draw (top-to-bottom)
+    function drawTree() {
+        clearSvg();
+        if (!family.length) return;
+
+        const byName = new Map(family.map(m => [m.name, m]));
+        const roots = family.filter(m => !m.parent || !byName.has(m.parent));
+        const virtualRoot = { name: 'Family', gender: 'male' };
+
+        const childrenMap = new Map();
+        family.forEach(m => {
+            const p = m.parent || virtualRoot.name;
+            if (!childrenMap.has(p)) childrenMap.set(p, []);
+            childrenMap.get(p).push(m);
+        });
+
+        function makeNode(member) {
+            const kids = childrenMap.get(member.name) || [];
+            return { data: member, children: kids.map(makeNode) };
+        }
+        const rootNode = { data: virtualRoot, children: roots.map(makeNode) };
+        const root = d3.hierarchy(rootNode);
+
+        // Top-to-bottom layout
+        const dx = 140;   // horizontal spread (siblings)
+        const dy = 100;   // vertical gap (generations)
+        const treeLayout = d3.tree().nodeSize([dx, dy]);
+        treeLayout(root);
+
+        // Extents
+        let x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity;
+        root.each(d => {
+            if (d.x < x0) x0 = d.x;
+            if (d.x > x1) x1 = d.x;
+            if (d.y < y0) y0 = d.y;
+            if (d.y > y1) y1 = d.y;
+        });
+
+        const width = Math.max(1000, (x1 - x0) + 2 * dx);
+        const height = Math.max(600, (y1 - y0) + 2 * dy);
+
+        svg.attr('width', width).attr('height', height);
+
+        const g = svg.select('g.content')
+            .attr('transform', `translate(${dx - x0},${dy - y0})`);
+
+        // Links (vertical)
+        g.append('g')
+            .attr('fill', 'none')
+            .attr('stroke', '#334155')
+            .attr('stroke-opacity', 0.8)
+            .attr('stroke-width', 1.5)
+            .selectAll('path')
+            .data(root.links())
+            .join('path')
+            .attr('class', 'link')
+            .attr('d', d3.linkVertical()
+                .x(d => d.x)
+                .y(d => d.y)
+            );
+
+        // Nodes
+        const node = g.append('g')
+            .selectAll('g')
+            .data(root.descendants())
+            .join('g')
+            .attr('class', 'node')
+            .attr('transform', d => `translate(${d.x},${d.y})`);
+
+        // Sizes
+        const rectW = 120, rectH = 36;
+        const triSize = 40;
+        const leafRx = 54, leafRy = 24;
+
+        node.each(function(d) {
+            const group = d3.select(this);
+            const person = d.data;
+            const isVirtualRoot = person.name === 'Family';
+
+            if (person.role === 'wife' && !isVirtualRoot) {
+                group.append('ellipse')
+                    .attr('class', 'wife')
+                    .attr('cx', 0)
+                    .attr('cy', 0)
+                    .attr('rx', leafRx)
+                    .attr('ry', leafRy);
+            } else if (person.gender === 'female' && !isVirtualRoot) {
+                const h = (Math.sqrt(3) / 2) * triSize;
+                const points = [
+                    [0, -h/2],
+                    [-triSize/2, h/2],
+                    [triSize/2, h/2]
+                ];
+                group.append('path')
+                    .attr('class', 'female')
+                    .attr('d', `M${points[0][0]},${points[0][1]} L${points[1][0]},${points[1][1]} L${points[2][0]},${points[2][1]} Z`);
+            } else {
+                group.append('rect')
+                    .attr('class', 'male')
+                    .attr('x', -rectW / 2)
+                    .attr('y', -rectH / 2)
+                    .attr('width', rectW)
+                    .attr('height', rectH);
+            }
+
+            // Centered name text (explicit attributes)
+            group.append('text')
+                .attr('x', 0)
+                .attr('y', 0)
+                .attr('text-anchor', 'middle')
+                .attr('dominant-baseline', 'middle')
+                .attr('fill', '#e5e7eb')
+                .style('font-size', '12px')
+                .style('color', '#e5e7eb')
+                .text(person.data.name || '');
+
+        });
+
+        fitView();
+    }
+
+    function fitView() {
+        const bbox = svg.node().getBoundingClientRect();
+        const wrapperBox = treeWrapper.getBoundingClientRect();
+        const scaleX = (wrapperBox.width - 40) / bbox.width;
+        const scaleY = (wrapperBox.height - 40) / bbox.height;
+        const scale = Math.max(0.4, Math.min(1.1, Math.min(scaleX, scaleY)));
+        const transform = d3.zoomIdentity.translate(20, 20).scale(scale);
+        svg.transition().duration(300).call(zoom.transform, transform);
+    }
+
+    // Initial sample
+    (function init() {
+        family = [
+            { name: 'Karim', gender: 'male' },
+            { name: 'Ayesha', role: 'wife', gender: 'female', parent: 'Karim' },
+            { name: 'Fatima', gender: 'female', parent: 'Karim' },
+            { name: 'Akbar', gender: 'male', parent: 'Karim' },
+            { name: 'Imran', gender: 'male', parent: 'Akbar' },
+            { name: 'Nadia', gender: 'female', parent: 'Imran' },
+            { name: 'Bilal', gender: 'male', parent: 'Imran' },
+            { name: 'Ayesha B', gender: 'female', role: 'wife', parent: 'Bilal' },
+            { name: 'Zain', gender: 'male', parent: 'Bilal' }
+        ];
+        renderList();
+        drawTree();
+    })();
+</script>
+</body>
+</html>
